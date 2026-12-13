@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>不動産投資シミュレーション(単一物件・税引前CF)</title>
+<meta name="claude:search" content="日本円の不動産投資シミュレーション。一棟・区分の単一物件について、融資(元利均等・金利変更)、家賃収入、経費から月次・年次の税引前キャッシュフロー、NOI、DSCR、減価償却を計算する。入力画面と結果画面、折れ線グラフ付き。保有中の所得税・住民税と譲渡税は簡易計算。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2530;--sub:#5d6877;--line:#dde1e7;--acc:#2b4a86;--pos:#1f7a4d;--neg:#b3382c;--warn:#fff4d6;--warnink:#6b4a00;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a22;--card:#1c242f;--ink:#e6eaf0;--sub:#9aa5b4;--line:#2d3745;--acc:#8fb0f0;--pos:#5cc693;--neg:#f08a7e;--warn:#3a3016;--warnink:#f2d38a}}
+:root[data-theme="dark"]{--bg:#141a22;--card:#1c242f;--ink:#e6eaf0;--sub:#9aa5b4;--line:#2d3745;--acc:#8fb0f0;--pos:#5cc693;--neg:#f08a7e;--warn:#3a3016;--warnink:#f2d38a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-variant-numeric:tabular-nums}
+header{padding:20px 16px 4px;max-width:1100px;margin:auto}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--sub);font-size:13px}
+nav{max-width:1100px;margin:12px auto 0;padding:0 16px;display:flex;gap:6px}
+nav button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;border-radius:8px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+main{max-width:1100px;margin:12px auto;padding:0 16px 40px}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px}
+label{display:block;font-size:13px;color:var(--sub)}
+.fw{display:flex;align-items:center;gap:6px;margin-top:2px}
+input{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;text-align:right}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.u{font-size:12px;color:var(--sub);white-space:nowrap;min-width:2.2em}
+.warn{background:var(--warn);color:var(--warnink);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi div{border-left:3px solid var(--acc);padding:2px 10px}.kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--sub)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--card);color:var(--sub);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+.neg{color:var(--neg)}.pos{color:var(--pos)}
+.mw{max-height:420px;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;border-radius:8px;cursor:pointer}
+.btn.p{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+svg{width:100%;height:auto;display:block}
+.lg{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-top:6px;flex-wrap:wrap}
+.lg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+.note{font-size:12px;color:var(--sub);margin-top:8px}
+.hp{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.5}.err{font-size:12px;color:var(--neg);margin-top:3px}input.bad{border-color:var(--neg)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>不動産投資シミュレーション</h1>
+<div class="sub">単一物件の月次・年次キャッシュフロー(税引前・税引後)。初期値は仮定値のサンプルです。</div></header>
+<nav role="tablist"><button role="tab" id="t1" aria-selected="true">入力</button><button role="tab" id="t2" aria-selected="false">結果</button><button role="tab" id="t3" aria-selected="false">売却・指標</button><button role="tab" id="t4" aria-selected="false">シナリオ</button></nav>
+<main>
+<div id="warn" class="warn" hidden></div>
+<div id="v1">
+ <div id="form"></div>
+ <div class="row"><button class="btn p" id="go">結果を見る</button><button class="btn" id="reset">サンプルに戻す</button></div>
+ <div class="note">入力は自動でこのブラウザに保存されます。金額は3桁区切りで表示され、全角数字も使えます。範囲外の値は入力欄の下と結果画面に警告します。未入力の項目は0として計算します。</div>
+</div>
+<div id="v2" hidden>
+ <section class="card"><h2>サマリー</h2><div class="kpi" id="kpi"></div></section>
+ <section class="card"><h2>累積CF・借入残高の推移(30年)</h2><div id="chart"></div>
+  <div class="lg"><span><i style="background:var(--acc)"></i>累積CF(税引前)</span><span><i style="background:var(--pos)"></i>累積CF(税引後)</span><span><i style="background:var(--neg)"></i>借入残高</span></div></section>
+ <section class="card"><h2>年次</h2><div class="tw" id="annual"></div></section>
+ <section class="card"><h2>月次</h2><div class="tw mw" id="monthly"></div>
+  <div class="note">金額は円未満切り捨て表示(内部は小数計算)。月次は税引前です。税は年次のみで、発生年の年末に納付する簡易扱いです。税額の増減は、不動産を持たない場合との差で、マイナスは減税を表します。</div></section>
+</div>
+<div id="v3" hidden>
+ <div id="sale"></div>
+</div>
+<div id="v4" hidden>
+ <div id="scen"></div>
+</div>
+</main>
+<script>
+// ---------- 計算エンジン(engine.js と同一ロジック) ----------
+function pmt(P,r,n){if(n<=0)return 0;if(r===0)return P/n;var f=Math.pow(1+r,n);return P*r*f/(f-1)}
+function simulate(p){
+ var months=p.holdingYears*12,L=p.loan,bal=L.amount,rate=L.rate,rem=L.termMonths,pay=pmt(bal,rate/12,rem),cash=p.reserveCash,cum=0,acc=0,M=[];
+ for(var m=1;m<=months;m++){
+  var yr=Math.ceil(m/12);
+  var ch=(L.rateChanges||[]).find(function(c){return c.month===m});
+  if(ch&&bal>0){rate=ch.rate;pay=pmt(bal,rate/12,rem)}
+  var fr=p.rent.units*p.rent.unitRent*Math.pow(1-p.rent.declineRate,yr-1),vac=fr*p.rent.vacancyRate,arr=(fr-vac)*p.rent.arrearsRate,egi=fr+p.rent.otherIncome-vac-arr,e=p.expense;
+  var exp=egi*e.mgmtRate+e.cleaning+e.utilities+e.propertyTaxYear/12+e.insuranceYear/12+egi*e.repairRate,noi=egi-exp,it=0,pp=0;
+  if(bal>1e-9&&rem>0){it=bal*rate/12;pp=rem===1?bal:Math.min(pay-it,bal);bal-=pp;rem--}
+  var dep=Math.max(0,Math.min(p.depreciation.buildingCost*p.depreciation.rate/12,p.depreciation.buildingCost-1-acc));acc+=dep;
+  var cf=noi-it-pp;cum+=cf;cash+=cf;
+  M.push({m:m,yr:yr,fullRent:fr,egi:egi,exp:exp,noi:noi,payment:it+pp,interest:it,principalPay:pp,balance:bal,cf:cf,cum:cum,cash:cash,dep:dep,accDep:acc,inc:noi-it-dep,shortage:cash<0})
+ }
+ var A=[];
+ for(var y=1;y<=p.holdingYears;y++){
+  var r=M.filter(function(x){return x.yr===y}),s=function(k){return r.reduce(function(a,x){return a+x[k]},0)},l=r[r.length-1],noi=s('noi'),debt=s('payment');
+  A.push({yr:y,egi:s('egi'),exp:s('exp'),noi:noi,debt:debt,interest:s('interest'),cf:s('cf'),cum:l.cum,cash:l.cash,balance:l.balance,dep:s('dep'),inc:s('inc'),dscr:debt>0?noi/debt:null,shortage:r.some(function(x){return x.shortage})})
+ }
+ return{monthly:M,annual:A,equity:p.price+p.closingCosts-L.amount}
+}
+// 売却計算・税引後手取り・投資指標(段階4)。simulate() の結果(月次: cf, cum, balance, accDep)を入力とする。
+// 税制: 現行税制1パターン(譲渡所得は分離課税: 長期 20.315%+住民税5% / 短期 30.63%+住民税9%)
+function floorTo(n, u) { return Math.floor(n / u) * u; }
+function brokerage(S) { return (S * 0.03 + 60000) * 1.1; } // 仲介手数料の法定上限(400万円超)+消費税10%
+
+function transferTax(gain, long) {
+  if (!(gain > 0)) return { national: 0, resident: 0, total: 0 };
+  const T = floorTo(gain, 1000);                       // 課税譲渡所得(千円未満切捨)
+  const tax = Math.floor(T * (long ? 0.15 : 0.30));    // 所得税
+  const national = floorTo(tax + Math.floor(tax * 0.021), 100); // +復興特別所得税、100円未満切捨
+  const resident = Math.floor(T * (long ? 0.05 : 0.09));
+  return { national, resident, total: national + resident };
+}
+
+function irrAnnual(flows) { // 月次キャッシュフローの月次IRRを二分法で求め年率換算
+  const npv = r => { let v = 0; for (let i = 0; i < flows.length; i++) v += flows[i] / Math.pow(1 + r, i); return v; };
+  let lo = -0.5, hi = 1, flo = npv(lo), fhi = npv(hi);
+  if (!(flo * fhi < 0)) return null;
+  for (let k = 0; k < 200; k++) { const mid = (lo + hi) / 2, fm = npv(mid); if (flo * fm <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; } }
+  return Math.pow(1 + (lo + hi) / 2, 12) - 1;
+}
+
+
+// ---------- 保有中の所得税・住民税(現行税制1パターン) ----------
+// 速算表: 国税庁 タックスアンサーNo.2260(所得税の税率)。復興特別所得税は基準所得税額の2.1%。住民税は所得割10%(均等割は含めない)。
+const BRACKETS = [[1950000, .05, 0], [3300000, .10, 97500], [6950000, .20, 427500], [9000000, .23, 636000], [18000000, .33, 1536000], [40000000, .40, 2796000], [Infinity, .45, 4796000]];
+function incomeTax(T) {
+  T = floorTo(T, 1000);
+  if (T <= 0) return { national: 0, resident: 0, total: 0 };
+  let tax = 0; for (const [lim, r, d] of BRACKETS) { if (T <= lim) { tax = Math.floor(T * r - d); break; } }
+  const national = floorTo(tax + Math.floor(tax * 0.021), 100); // 所得税+復興特別所得税(100円未満切捨)
+  const resident = Math.floor(T * 0.10);
+  return { national, resident, total: national + resident };
+}
+
+// 不動産所得を他の所得に合算した場合の税額の増減(= 不動産を持たない場合との差)を年ごとに求める。
+// t: { otherIncome(給与所得など), deductions(所得控除合計), blueDeduction(青色申告特別控除), capitalizedCosts(取得費に算入する購入諸費用) }
+function holdingTax(p, sim, t) {
+  const landRatio = p.price > 0 ? Math.max(0, (p.price - p.depreciation.buildingCost) / p.price) : 0;
+  const expensed = Math.max(0, p.closingCosts - t.capitalizedCosts); // 取得費に算入しない分は初年度の必要経費
+  let cum = 0; const rows = [];
+  sim.annual.forEach((a, i) => {
+    const pre = a.egi - a.exp - a.interest - a.dep - (i === 0 ? expensed : 0);
+    const blue = Math.min(t.blueDeduction, Math.max(0, pre));
+    const re = pre - blue;                                           // 不動産所得
+    const allowed = re < 0 ? re + Math.min(-re, a.interest * landRatio) : re; // 赤字のうち土地借入利子相当は通算不可
+    const B = Math.max(0, t.otherIncome - t.deductions), W = Math.max(0, t.otherIncome + allowed - t.deductions);
+    const b0 = incomeTax(B), b1 = incomeTax(W);
+    const delta = { national: b1.national - b0.national, resident: b1.resident - b0.resident };
+    delta.total = delta.national + delta.resident;
+    const cfAfter = a.cf - delta.total; cum += cfAfter;
+    rows.push({ yr: a.yr, re, allowed, taxable: W, delta, cfAfter, cumAfter: cum });
+  });
+  return { rows, landRatio, expensed };
+}
+
+function salePrice(p, s) { return s.directPrice > 0 ? s.directPrice : p.price * Math.pow(1 + s.priceChangeRate, p.holdingYears); }
+
+function sellAt(p, sim, s, S, ht) {
+  const n = p.holdingYears * 12, last = sim.monthly[n - 1];
+  const bro = brokerage(S), other = s.otherCosts, costs = bro + other;
+  const payoff = last.balance + s.prepayFee;
+  const acq = p.price + s.acquisitionExtra - last.accDep;  // 取得費 = 取得価額+算入諸費用−減価償却累計
+  const gain = S - acq - costs;
+  const long = n > 60;                                      // 簡易判定: 保有60ヶ月超を長期
+  const tax = transferTax(gain, long);
+  const net = S - costs - payoff - tax.total;
+  const equity = sim.equity, cumAfter = ht.rows[p.holdingYears - 1].cumAfter;
+  const profitPre = last.cum + net + tax.total - equity;   // 税引前(保有中の税・譲渡税とも除く)
+  const profitPost = cumAfter + net - equity;               // 税引後(保有中の税・譲渡税とも反映)
+  const flows = [-equity]; for (let i = 0; i < n; i++) flows.push(sim.monthly[i].cf);
+  const fPre = flows.slice(); fPre[n] += net + tax.total;
+  const fPost = flows.slice(); ht.rows.forEach((r, i) => { fPost[12 * (i + 1)] -= r.delta.total; }); fPost[n] += net; // 保有中の税は各年末に納付
+  return { S, brokerage: bro, other, costs, payoff, prepayFee: s.prepayFee, acq, gain, long, tax, net, cum: last.cum, cumAfter, equity,
+    taxHold: last.cum - cumAfter, profitPre, profitPost, roiPre: equity > 0 ? profitPre / equity : null, roiPost: equity > 0 ? profitPost / equity : null,
+    irrPre: irrAnnual(fPre), irrPost: irrAnnual(fPost), balance: last.balance };
+}
+
+function solve(fn, lo, hi) { // fn(lo) と fn(hi) の符号が逆のとき根を返す。なければ null
+  let flo = fn(lo), fhi = fn(hi);
+  if (flo === 0) return lo; if (fhi === 0) return hi; if (flo * fhi > 0) return null;
+  for (let k = 0; k < 100; k++) { const mid = (lo + hi) / 2, fm = fn(mid); if (flo * fm <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; } }
+  return (lo + hi) / 2;
+}
+
+function breakeven(p, simulateFn) { // 初年度の税引前CFがちょうど0になる空室率・家賃
+  const cf1 = q => simulateFn({ ...q, holdingYears: 1 }).annual[0].cf;
+  const byVac = v => cf1({ ...p, rent: { ...p.rent, vacancyRate: v } });
+  const byRent = f => cf1({ ...p, rent: { ...p.rent, unitRent: p.rent.unitRent * f } });
+  const vac = byVac(0) < 0 ? null : (byVac(1) >= 0 ? 1 : solve(byVac, 0, 1));
+  const f = solve(byRent, 0, 3);
+  return { vacancy: vac, rentFactor: f, unitRent: f == null ? null : p.rent.unitRent * f };
+}
+
+function analyze(p, sim, s, simulateFn, t) {
+  const ht = holdingTax(p, sim, t), base = salePrice(p, s);
+  const mk = (label, mult) => ({ label, mult, ...sellAt(p, sim, s, base * mult, ht) });
+  const scenarios = [mk('弱気(売却価格 −10%)', 0.9), mk('中立', 1), mk('強気(売却価格 +10%)', 1.1)];
+  const p2 = { ...p, holdingYears: p.holdingYears + 1 }, sim2 = simulateFn(p2), ht2 = holdingTax(p2, sim2, t);
+  const nextCF = sim2.annual[p.holdingYears].cf, nextCFAfter = ht2.rows[p.holdingYears].cfAfter;
+  return { base: scenarios[1], scenarios, ht, breakeven: breakeven(p, simulateFn),
+    hold: { nextCF, nextCFAfter, ratio: scenarios[1].net > 0 ? nextCFAfter / scenarios[1].net : null } };
+}
+
+// ---------- シナリオ(楽観・標準・悲観): 標準の入力値との差で作る ----------
+// d: { vac(空室率pt), dec(家賃下落率pt), rate(変更後金利pt), rep(修繕費率pt), price(売却価格の年間変動率pt) }
+function scenarioInputs(p, s, d) {
+  const cl = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const q = { ...p,
+    rent: { ...p.rent, vacancyRate: cl(p.rent.vacancyRate + d.vac / 100, 0, 1), declineRate: Math.max(0, p.rent.declineRate + d.dec / 100) },
+    loan: { ...p.loan, rateChanges: (p.loan.rateChanges || []).map(c => ({ ...c, rate: Math.max(0, c.rate + d.rate / 100) })) },
+    expense: { ...p.expense, repairRate: Math.max(0, p.expense.repairRate + d.rep / 100) } };
+  const sc = { ...s, priceChangeRate: s.priceChangeRate + d.price / 100,
+    directPrice: s.directPrice > 0 ? s.directPrice * Math.pow(1 + d.price / 100, p.holdingYears) : 0 };
+  return { p: q, s: sc };
+}
+function runScenario(p, s, tx, simulateFn) {
+  const n = p.holdingYears, sim = simulateFn({ ...p, holdingYears: Math.max(30, n) });
+  const R = { monthly: sim.monthly.slice(0, n * 12), annual: sim.annual.slice(0, n), equity: sim.equity };
+  return { R, X: analyze(p, R, s, simulateFn, tx), htFull: holdingTax(p, sim, tx), annualFull: sim.annual };
+}
+if (typeof module !== 'undefined') module.exports = { transferTax, irrAnnual, brokerage, sellAt, analyze, breakeven, salePrice, incomeTax, holdingTax, scenarioInputs, runScenario };
+
+// ---------- 入力定義 ----------
+var G=[
+['物件・資金',[['price','購入価格',5e7,'円'],['closingCosts','購入諸費用',3.5e6,'円'],['reserve','予備資金',1e6,'円'],['years','保有期間',10,'年'],['bcost','建物取得価額',3e7,'円'],['drate','償却率(定額法)',0.1,'']]],
+['融資',[['loan','借入額',4.5e7,'円'],['rate','金利',2,'%'],['term','返済期間',25,'年'],['chm','金利変更月(任意)',61,'ヶ月目'],['chr','変更後金利',3,'%']]],
+['賃貸',[['units','戸数',8,'戸'],['rent','1戸あたり家賃',55000,'円/月'],['other','その他収入',10000,'円/月'],['vac','空室率',10,'%'],['arr','滞納率',0.5,'%'],['dec','家賃下落率',1,'%/年']]],
+['経費',[['mgmt','管理委託費(収入比)',5,'%'],['clean','清掃',15000,'円/月'],['util','水道光熱',8000,'円/月'],['ptax','固定資産税等',250000,'円/年'],['ins','保険',60000,'円/年'],['rep','修繕費(収入比)',3,'%']]],
+['税金(保有中・簡易)',[['oinc','他の所得(給与所得など・年額)',6000000,'円'],['ded','所得控除の合計',1500000,'円'],['blue','青色申告特別控除',100000,'円']]],
+['売却(保有期間の最終月に売却)',[['sprice','売却想定価格(0=変動率で計算)',0,'円'],['schg','年間価格変動率(購入価格から)',-2,'%/年'],['sfee','売却その他費用(登記・印紙等)',100000,'円'],['sprep','ローン一括返済手数料',0,'円'],['sacq','取得費に算入できる購入諸費用',2500000,'円']]],
+['シナリオ(標準=上の入力値との差)',[['so_vac','楽観: 空室率の差',-5,'pt'],['so_dec','楽観: 家賃下落率の差',-0.5,'pt'],['so_rate','楽観: 変更後金利の差',-0.5,'pt'],['so_rep','楽観: 修繕費率の差',-1,'pt'],['so_price','楽観: 売却価格変動率の差',1,'pt'],
+['sb_vac','悲観: 空室率の差',10,'pt'],['sb_dec','悲観: 家賃下落率の差',1,'pt'],['sb_rate','悲観: 変更後金利の差',1,'pt'],['sb_rep','悲観: 修繕費率の差',2,'pt'],['sb_price','悲観: 売却価格変動率の差',-1,'pt']]]
+];
+var KEY='re-sim-v2',D={};G.forEach(function(g){g[1].forEach(function(f){D[f[0]]=f[2]})});
+var V=Object.assign({},D);
+try{var s=localStorage.getItem(KEY);if(s)Object.assign(V,JSON.parse(s))}catch(e){}
+var $=function(i){return document.getElementById(i)};
+var form=$('form');
+var INF=Infinity,FD={};
+var HELP={price:'土地と建物を合わせた売買価格(消費税込み)',closingCosts:'仲介手数料・登記費用・不動産取得税・融資手数料など。サンプルは購入価格の7%',reserve:'購入後に手元へ残す運転資金。資金不足の判定に使います',years:'売却までの保有期間(1〜50年の整数)。最終年の末に売却します',bcost:'購入価格のうち建物分。残りは土地とみなし、減価償却しません',drate:'定額法の償却率(耐用年数10年なら0.100)。耐用年数は別途求めて入力します',
+loan:'借入額(購入価格+諸費用−自己資金)',rate:'年利。固定金利として扱います',term:'元利均等返済の期間(年)',chm:'金利を変える月(購入後の何ヶ月目か)。変えない場合は空欄か0',chr:'変更後の年利。変更時点の残債・残期間で返済額を再計算します',
+units:'部屋数(戸数)',rent:'満室時の1戸あたり月額家賃',other:'駐車場・共益費などの月額収入(家賃下落の対象外)',vac:'満室想定家賃に対する空室損失の割合',arr:'空室損失を引いた後の家賃に対する滞納損失の割合',dec:'毎年、家賃が下がる割合(2年目から適用)',
+mgmt:'実効総収入に対する管理委託費の割合',clean:'建物清掃などの月額費用',util:'共用部の水道光熱費などの月額費用',ptax:'固定資産税・都市計画税の年額(毎年同額とみなします)',ins:'火災・地震保険の年額',rep:'実効総収入に対する日常修繕費の割合(大規模修繕は含みません)',
+oinc:'給与所得など不動産以外の所得(給与所得控除後の額)。給与所得控除は計算しません',ded:'基礎控除・社会保険料控除などの合計額',blue:'青色申告特別控除の額(10万・55万・65万円など)。適用要件は判定しません',
+sprice:'売却価格を直接指定します。0なら年間価格変動率で計算',schg:'購入価格から毎年この割合で変わった価格を売却価格とします(下落はマイナス)',sfee:'仲介手数料以外の売却費用(登記・印紙など)',sprep:'繰上返済手数料などの一括返済時の費用',sacq:'購入諸費用のうち取得費に算入できる額。残りは初年度の経費にします'};
+var RNG={price:[1,INF],closingCosts:[0,INF],reserve:[0,INF],years:[1,50,1],bcost:[0,INF],drate:[0,1],loan:[0,INF],rate:[0,20],term:[1,50],chm:[0,600,1],chr:[0,20],units:[0,1000,1],rent:[0,INF],other:[0,INF],vac:[0,100],arr:[0,100],dec:[-20,20],mgmt:[0,100],clean:[0,INF],util:[0,INF],ptax:[0,INF],ins:[0,INF],rep:[0,100],oinc:[0,INF],ded:[0,INF],blue:[0,650000],sprice:[0,INF],schg:[-50,50],sfee:[0,INF],sprep:[0,INF],sacq:[0,INF],so_vac:[-100,100],so_dec:[-20,20],so_rate:[-20,20],so_rep:[-100,100],so_price:[-50,50],sb_vac:[-100,100],sb_dec:[-20,20],sb_rate:[-20,20],sb_rep:[-100,100],sb_price:[-50,50]};
+['so','sb'].forEach(function(x){['vac','dec','rate','rep','price'].forEach(function(y){HELP[x+'_'+y]='標準(上の入力値)との差(ポイント)。マイナスなら標準より低くなります'+(y==='rate'?'。金利変更月を設定している場合のみ、変更後の金利に反映されます':'')})});
+function toHalf(s){return s.replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/．/g,'.').replace(/[,，、\s]/g,'').replace(/[－ー−]/g,'-')}
+function parseVal(s){var r=toHalf(s);if(r==='')return'';return/^-?(\d+\.?\d*|\.\d+)$/.test(r)?Number(r):NaN}
+function rangeText(r,u){var lo=r[0].toLocaleString('ja-JP'),hi=r[1].toLocaleString('ja-JP');return r[1]===INF?lo+u+'以上':lo+'〜'+hi+u}
+function isNum(v){return typeof v==='number'&&!isNaN(v)}
+function check(k){var v=V[k];if(v===''||v==null)return'';if(!isNum(v))return'数値として読み取れません。半角の数字で入力してください';var r=RNG[k];if(r){if(v<r[0]||v>r[1])return'範囲外です(入力できる範囲: '+rangeText(r,FD[k][3])+')';if(r[2]&&v!==Math.round(v))return'整数で入力してください'}return''}
+function isYen(k){return FD[k][3].charAt(0)==='円'}
+function dispVal(k){var v=V[k];if(!isNum(v))return'';return isYen(k)?v.toLocaleString('ja-JP',{maximumFractionDigits:2}):String(v)}
+function showErr(k){var m=check(k),e=$('e_'+k),i=$('f_'+k);e.textContent=m;e.hidden=!m;i.classList.toggle('bad',!!m);i.setAttribute('aria-invalid',m?'true':'false')}
+G.forEach(function(g){
+ var sec=document.createElement('section');sec.className='card';sec.innerHTML='<h2>'+g[0]+'</h2><div class="grid"></div>';
+ g[1].forEach(function(f){
+  var k=f[0];FD[k]=f;
+  var d=document.createElement('label');d.innerHTML=f[1]+'<div class="fw"><input inputmode="decimal" id="f_'+k+'" aria-describedby="h_'+k+' e_'+k+'"><span class="u">'+f[3]+'</span></div><div class="hp" id="h_'+k+'">'+(HELP[k]||'')+'</div><div class="err" id="e_'+k+'" hidden></div>';
+  sec.querySelector('.grid').appendChild(d)});
+ form.appendChild(sec)});
+Object.keys(FD).forEach(function(k){
+ var inp=$('f_'+k);inp.value=dispVal(k);showErr(k);
+ inp.addEventListener('input',function(){V[k]=parseVal(inp.value);save();showErr(k)});
+ inp.addEventListener('focus',function(){if(isYen(k)&&isNum(V[k]))inp.value=String(V[k])});
+ inp.addEventListener('blur',function(){var v=parseVal(inp.value);if(isNum(v)){V[k]=v;inp.value=dispVal(k)}showErr(k)})});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(V))}catch(e){}}
+var num=function(k){var v=V[k];return(v===''||v==null||isNaN(v))?0:Number(v)};
+var fmt=function(n){return Math.floor(n+1e-9).toLocaleString('ja-JP')};
+var cl=function(n){return n<0?'neg':''};
+// ---------- 計算・表示 ----------
+function build(){
+ var miss=[],labels={};G.forEach(function(g){g[1].forEach(function(f){labels[f[0]]=f[1]})});
+ ['price','loan','rate','term','units','rent','bcost','years'].forEach(function(k){if(V[k]===''||V[k]==null)miss.push(labels[k])});
+ var msgs=[];
+ Object.keys(FD).forEach(function(k){var m=check(k);if(m)msgs.push('【'+FD[k][1]+'】'+m)});
+ var nv=function(k){return isNum(V[k])?V[k]:0};
+ if(nv('bcost')>nv('price'))msgs.push('建物取得価額が購入価格を超えています。土地の価額がマイナスになります');
+ if(nv('sacq')>nv('closingCosts'))msgs.push('取得費に算入する購入諸費用が、購入諸費用の合計を超えています');
+ if(nv('price')>0&&nv('closingCosts')>nv('price')*0.3)msgs.push('購入諸費用が購入価格の30%を超えています。入力を確認してください');
+ if(nv('chm')>nv('term')*12)msgs.push('金利変更月が返済期間('+Math.round(nv('term')*12)+'ヶ月)を超えているため、金利変更は反映されません');
+ if(miss.length)msgs.push('未入力の項目は0として計算しています: '+miss.join('、'));
+ var years=Math.max(1,Math.min(50,Math.round(num('years')))),term=Math.round(num('term')*12),loan=num('loan');
+ if(loan>0&&term<=0){msgs.push('返済期間が未入力のため、借入は0として計算しています');loan=0}
+ if(years!==num('years'))msgs.push('保有期間は1〜50年の整数に丸めました('+years+'年)');
+ var chm=Math.round(num('chm')),chg=(chm>0&&V.chr!=='')?[{month:chm,rate:num('chr')/100}]:[];
+ var p={price:num('price'),closingCosts:num('closingCosts'),reserveCash:num('reserve'),holdingYears:years,
+  loan:{amount:loan,rate:num('rate')/100,termMonths:term,rateChanges:chg},
+  rent:{units:num('units'),unitRent:num('rent'),otherIncome:num('other'),vacancyRate:num('vac')/100,arrearsRate:num('arr')/100,declineRate:num('dec')/100},
+  expense:{mgmtRate:num('mgmt')/100,cleaning:num('clean'),utilities:num('util'),propertyTaxYear:num('ptax'),insuranceYear:num('ins'),repairRate:num('rep')/100},
+  depreciation:{buildingCost:num('bcost'),rate:num('drate')}};
+ if(loan>p.price+p.closingCosts&&p.price>0)msgs.push('借入額が購入価格と諸費用の合計を超えています。自己資金がマイナスになります');
+ var F=simulate(Object.assign({},p,{holdingYears:Math.max(30,years)})),R={monthly:F.monthly.slice(0,years*12),annual:F.annual.slice(0,years),equity:F.equity},A=R.annual,M=R.monthly,tx={otherIncome:num('oinc'),deductions:num('ded'),blueDeduction:num('blue'),capitalizedCosts:num('sacq')},HF=holdingTax(p,F,tx),T=HF.rows.slice(0,years);
+ var short=A.filter(function(a){return a.shortage}),shortT=T.filter(function(r){return num('reserve')+r.cumAfter<0});
+ if(!short.length&&shortT.length)msgs.push('資金不足の警告(税引後): 予備資金と税引後の累積CFの合計がマイナスになる年があります('+shortT.map(function(r){return r.yr+'年目'}).join('、')+')');
+ if(short.length)msgs.push('資金不足の警告: 現金残高がマイナスになる年があります('+short.map(function(a){return a.yr+'年目'}).join('、')+')');
+ var w=$('warn');w.hidden=!msgs.length;w.innerHTML=msgs.join('<br>');
+ var a1=A[0],last=A[A.length-1],fullRent1=p.rent.units*p.rent.unitRent*12;
+ var kp=[['初期自己資金',fmt(R.equity)+'円'],['初回月返済額',fmt(M[0].payment)+'円'],['表面利回り(満室・初年度)',p.price>0?(fullRent1/p.price*100).toFixed(2)+'%':'-'],
+  ['NOI利回り(初年度)',p.price>0?(a1.noi/p.price*100).toFixed(2)+'%':'-'],['初年度 税引前CF',fmt(a1.cf)+'円'],['初年度 DSCR',a1.dscr?a1.dscr.toFixed(2):'-'],
+  [years+'年累積CF',fmt(last.cum)+'円'],[years+'年末 借入残高',fmt(last.balance)+'円']];
+ if(R.equity>0){var pb=A.find(function(a){return a.cum>=R.equity});kp.push(['自己資金回収(税引前CF)',pb?pb.yr+'年目':years+'年以内は未回収'])}
+ kp.splice(5,0,['初年度 税引後CF',fmt(T[0].cfAfter)+'円']);kp.push([years+'年累積 税引後CF',fmt(T[years-1].cumAfter)+'円'],['保有中の累積税額(増減)',fmt(a1.cum*0+last.cum-T[years-1].cumAfter)+'円']);
+ $('kpi').innerHTML=kp.map(function(k){return'<div><span>'+k[0]+'</span><b>'+k[1]+'</b></div>'}).join('');
+ var th=function(a){return'<tr>'+a.map(function(x){return'<th>'+x+'</th>'}).join('')+'</tr>'};
+ $('annual').innerHTML='<table>'+th(['年','実効総収入','運営経費','NOI','返済額','うち利息','税引前CF','累積CF(税引前)','現金残高(税引前)','年末残債','減価償却','不動産所得(税務上)','所得税・住民税の増減','税引後CF','累積CF(税引後)','DSCR'])+
+  A.map(function(a,i){var t=T[i];return'<tr><td>'+a.yr+'年目</td>'+[a.egi,a.exp,a.noi,a.debt,a.interest].map(function(x){return'<td>'+fmt(x)+'</td>'}).join('')+
+  '<td class="'+cl(a.cf)+'">'+fmt(a.cf)+'</td><td class="'+cl(a.cum)+'">'+fmt(a.cum)+'</td><td class="'+cl(a.cash)+'">'+fmt(a.cash)+'</td><td>'+fmt(a.balance)+'</td><td>'+fmt(a.dep)+'</td><td class="'+cl(t.re)+'">'+fmt(t.re)+'</td><td class="'+cl(-t.delta.total)+'">'+fmt(t.delta.total)+'</td><td class="'+cl(t.cfAfter)+'">'+fmt(t.cfAfter)+'</td><td class="'+cl(t.cumAfter)+'">'+fmt(t.cumAfter)+'</td><td>'+(a.dscr?a.dscr.toFixed(2):'-')+'</td></tr>'}).join('')+'</table>';
+ $('monthly').innerHTML='<table>'+th(['月','実効総収入','運営経費','NOI','返済額','利息','元本','税引前CF','累積CF','残債'])+
+  M.map(function(x){return'<tr><td>'+x.m+'ヶ月目</td>'+[x.egi,x.exp,x.noi,x.payment,x.interest,x.principalPay].map(function(v){return'<td>'+fmt(v)+'</td>'}).join('')+
+  '<td class="'+cl(x.cf)+'">'+fmt(x.cf)+'</td><td class="'+cl(x.cum)+'">'+fmt(x.cum)+'</td><td>'+fmt(x.balance)+'</td></tr>'}).join('')+'</table>';
+ chart(F.annual,years,HF.rows);renderSale(p,R,tx);renderScenario(p,tx,years);
+}
+
+function renderSale(p,R,tx){
+ var s={directPrice:num('sprice'),priceChangeRate:num('schg')/100,otherCosts:num('sfee'),prepayFee:num('sprep'),acquisitionExtra:num('sacq')};
+ var X=analyze(p,R,s,simulate,tx),b=X.base,be=X.breakeven;
+ var pc=function(x){return x==null?'-':(x*100).toFixed(2)+'%'},yen=function(x){return fmt(x)+'円'};
+ var row=function(a,v,c){return'<tr><td>'+a+'</td><td class="'+(c||'')+'">'+v+'</td></tr>'};
+ var pb=R.annual.find(function(a){return a.cum>=R.equity}),pa=X.ht.rows.find(function(r){return r.cumAfter>=R.equity});
+ var t1='<table>'+row('売却想定価格',yen(b.S))+row('仲介手数料(上限額・税込)','-'+yen(b.brokerage))+row('その他売却費用','-'+yen(b.other))+row('ローン残債','-'+yen(b.balance))+(b.prepayFee?row('一括返済手数料','-'+yen(b.prepayFee)):'')+
+  row('取得費(購入価格+算入諸費用−償却累計)',yen(b.acq))+row('譲渡所得',yen(b.gain),b.gain<0?'neg':'')+row('税区分(簡易判定)',b.long?'長期(5年超)':'短期(5年以下)')+
+  row('所得税+復興特別所得税','-'+yen(b.tax.national))+row('住民税','-'+yen(b.tax.resident))+row('<b>税引後 売却手取り</b>','<b>'+yen(b.net)+'</b>',b.net<0?'neg':'')+'</table>';
+ var t2='<table>'+row('初期自己資金',yen(b.equity))+row('保有中の累積CF(税引前)',yen(b.cum),b.cum<0?'neg':'')+row('保有中の所得税・住民税 累計(マイナスは減税)',yen(b.taxHold))+row('譲渡税',yen(b.tax.total))+row('総利益(税引前)',yen(b.profitPre),b.profitPre<0?'neg':'')+row('<b>総利益(税引後)</b>','<b>'+yen(b.profitPost)+'</b>',b.profitPost<0?'neg':'')+row('ROI(税引前)',pc(b.roiPre))+row('ROI(税引後)',pc(b.roiPost))+row('IRR(税引前・年率)',pc(b.irrPre))+row('IRR(税引後・年率)',pc(b.irrPost))+row('自己資金回収期間(税引前CF)',pb?pb.yr+'年目':'保有期間内は未回収')+row('自己資金回収期間(税引後CF)',pa?pa.yr+'年目':'保有期間内は未回収')+
+  row('DSCR(初年度)',R.annual[0].dscr?R.annual[0].dscr.toFixed(2):'-')+row('LTV(購入時)',p.price>0?pc(p.loan.amount/p.price):'-')+row('LTV(売却時 残債÷売却価格)',pc(b.balance/b.S))+
+  row('損益分岐 空室率(初年度CF=0)',be.vacancy==null?'空室0%でも赤字':pc(be.vacancy))+row('損益分岐 家賃(1戸・初年度CF=0)',be.unitRent==null?'-':yen(be.unitRent)+'(現行比'+pc(be.rentFactor)+')')+
+  row('保有継続: 翌年の税引前CF',yen(X.hold.nextCF))+row('保有継続: 翌年の税引後CF',yen(X.hold.nextCFAfter),X.hold.nextCFAfter<0?'neg':'')+row('保有継続: 翌年の税引後CF÷売却手取り',pc(X.hold.ratio))+'</table>';
+ var t3='<table><tr><th>パターン</th><th>売却価格</th><th>売却手取り</th><th>総利益(税引後)</th><th>IRR(税引後)</th></tr>'+X.scenarios.map(function(c){return'<tr><td>'+c.label+'</td><td>'+fmt(c.S)+'</td><td class="'+cl(c.net)+'">'+fmt(c.net)+'</td><td class="'+cl(c.profitPost)+'">'+fmt(c.profitPost)+'</td><td>'+pc(c.irrPost)+'</td></tr>'}).join('')+'</table>';
+ $('sale').innerHTML='<section class="card"><h2>売却試算(保有'+p.holdingYears+'年目の末に売却)</h2><div class="tw">'+t1+'</div></section>'+
+  '<section class="card"><h2>投資指標</h2><div class="tw">'+t2+'</div></section>'+
+  '<section class="card"><h2>保有中の税金の内訳(年次)</h2><div class="tw"><table><tr><th>年</th><th>不動産所得</th><th>通算対象の所得</th><th>課税所得</th><th>所得税+復興税の増減</th><th>住民税の増減</th><th>合計</th></tr>'+X.ht.rows.map(function(r){return'<tr><td>'+r.yr+'年目</td><td class="'+cl(r.re)+'">'+fmt(r.re)+'</td><td class="'+cl(r.allowed)+'">'+fmt(r.allowed)+'</td><td>'+fmt(r.taxable)+'</td><td>'+fmt(r.delta.national)+'</td><td>'+fmt(r.delta.resident)+'</td><td>'+fmt(r.delta.total)+'</td></tr>'}).join('')+'</table></div></section>'+
+  '<section class="card"><h2>売却価格 3パターン(売却価格のみ変更)</h2><div class="tw">'+t3+'</div></section>'+
+  '<div class="warn">税金は簡易計算です。他の所得は入力値(給与所得など)をそのまま使い、給与所得控除は計算しません。所得控除は入力した合計額で、住民税の課税所得は所得税と同じ額・税率10%とし、均等割や各種の税額控除は含みません。不動産所得の赤字は他の所得と通算しますが、土地の借入利子に相当する分は通算しません。購入諸費用のうち取得費に算入しない分は、初年度の経費にしています。納税は発生年の年末に行う簡易扱いです。譲渡税は保有60ヶ月超を長期とする簡易判定で、法令上は売却年の1月1日時点の所有期間で判定されます。取得費は減価償却累計を差し引いた簡易計算です。売却価格は仮定(価格変動率)で、将来を予測するものではありません。</div>';
+}
+
+function saleParams(){return{directPrice:num('sprice'),priceChangeRate:num('schg')/100,otherCosts:num('sfee'),prepayFee:num('sprep'),acquisitionExtra:num('sacq')}}
+function chart3(series,hy){
+ var W=720,H=260,pl=64,pr=12,pt=12,pb=26,n=series[0].v.length,all=[0];series.forEach(function(s){all=all.concat(s.v)});
+ var mx=Math.max.apply(null,all),mn=Math.min.apply(null,all);if(mx===mn)mx=mn+1;
+ var X=function(i){return pl+(n===1?0:i*(W-pl-pr)/(n-1))},Y=function(v){return pt+(mx-v)*(H-pt-pb)/(mx-mn)},g='';
+ for(var i=0;i<=4;i++){var v=mn+(mx-mn)*i/4,y=Y(v);g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(pl-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--sub)">'+(Math.round(v/1e5)/10)+'百万</text>'}
+ for(var j=0;j<n;j++)if(j%2===0)g+='<text x="'+X(j)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--sub)">'+(j+1)+'</text>';
+ if(hy<n)g+='<line x1="'+X(hy-1)+'" x2="'+X(hy-1)+'" y1="'+pt+'" y2="'+(H-pb)+'" stroke="var(--sub)" stroke-dasharray="4 4"/>';
+ series.forEach(function(s){g+='<polyline fill="none" stroke="'+s.col+'" stroke-width="2.5" stroke-linejoin="round" points="'+s.v.map(function(v,i){return X(i).toFixed(1)+','+Y(v).toFixed(1)}).join(' ')+'"/>'});
+ return'<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="3シナリオの累積CF(税引後)の推移">'+g+'</svg>'}
+function renderScenario(p,tx,years){
+ var dd=function(k){return{vac:num(k+'_vac'),dec:num(k+'_dec'),rate:num(k+'_rate'),rep:num(k+'_rep'),price:num(k+'_price')}};
+ var defs=[['楽観',dd('so'),'var(--pos)'],['標準',{vac:0,dec:0,rate:0,rep:0,price:0},'var(--acc)'],['悲観',dd('sb'),'var(--neg)']],s0=saleParams();
+ var res=defs.map(function(x){var q=scenarioInputs(p,s0,x[1]),r=runScenario(q.p,q.s,tx,simulate);return{name:x[0],col:x[2],p:q.p,s:q.s,r:r,b:r.X.base,A:r.R.annual,H:r.X.ht.rows,be:r.X.breakeven}});
+ var pc=function(x){return x==null?'-':(x*100).toFixed(2)+'%'},reserve=num('reserve');
+ var sec=function(t){return'<tr><td colspan="4"><b>'+t+'</b></td></tr>'};
+ var row=function(label,f){return'<tr><td>'+label+'</td>'+res.map(function(c){var v=f(c),t=Array.isArray(v)?v[0]:v,n=Array.isArray(v)?v[1]:0;return'<td class="'+(n<0?'neg':'')+'">'+t+'</td>'}).join('')+'</tr>'};
+ var yen=function(x){return[fmt(x),x]};
+ var find=function(c,f){var r=c.H.find(f);return r?r.yr+'年目':'保有期間内は未回収'};
+ var body=sec('前提(標準との差を反映した値)')+
+  row('空室率',function(c){return pc(c.p.rent.vacancyRate)})+row('家賃下落率(年)',function(c){return pc(c.p.rent.declineRate)})+
+  row('変更後の金利',function(c){return c.p.loan.rateChanges.length?pc(c.p.loan.rateChanges[0].rate):'変更なし'})+row('修繕費率',function(c){return pc(c.p.expense.repairRate)})+
+  row('売却価格の変動率(年)',function(c){return c.s.directPrice>0?'直接指定':pc(c.s.priceChangeRate)})+
+  sec('キャッシュフロー')+row('初年度 NOI',function(c){return yen(c.A[0].noi)})+row('初年度 税引前CF',function(c){return yen(c.A[0].cf)})+row('初年度 税引後CF',function(c){return yen(c.H[0].cfAfter)})+
+  row('DSCR(初年度)',function(c){return c.A[0].dscr?c.A[0].dscr.toFixed(2):'-'})+
+  row('DSCR(保有期間の最小)',function(c){var m=Math.min.apply(null,c.A.map(function(a){return a.dscr==null?99:a.dscr}));return m===99?'-':m.toFixed(2)})+
+  row('累積CF(税引前)',function(c){return yen(c.b.cum)})+row('累積CF(税引後)',function(c){return yen(c.b.cumAfter)})+
+  row('資金不足(税引後)',function(c){var r=c.H.find(function(x){return reserve+x.cumAfter<0});return r?r.yr+'年目に発生':'なし'})+
+  sec('売却')+row('売却価格',function(c){return yen(c.b.S)})+row('ローン残債',function(c){return yen(c.b.balance)})+row('譲渡税',function(c){return yen(c.b.tax.total)})+row('<b>税引後 売却手取り</b>',function(c){return yen(c.b.net)})+
+  sec('投資指標')+row('総利益(税引前)',function(c){return yen(c.b.profitPre)})+row('<b>総利益(税引後)</b>',function(c){return yen(c.b.profitPost)})+row('ROI(税引後)',function(c){return pc(c.b.roiPost)})+
+  row('IRR(税引前・年率)',function(c){return pc(c.b.irrPre)})+row('<b>IRR(税引後・年率)</b>',function(c){return pc(c.b.irrPost)})+
+  row('自己資金回収期間(税引後CF)',function(c){return find(c,function(r){return r.cumAfter>=c.b.equity})})+
+  row('損益分岐の空室率(初年度CF=0)',function(c){return c.be.vacancy==null?'空室0%でも赤字':pc(c.be.vacancy)});
+ var ser=res.map(function(c){return{col:c.col,v:c.r.htFull.rows.map(function(r){return r.cumAfter})}});
+ $('scen').innerHTML='<section class="card"><h2>3シナリオ比較(楽観・標準・悲観)</h2><div class="tw"><table><tr><th>項目</th>'+res.map(function(c){return'<th>'+c.name+'</th>'}).join('')+'</tr>'+body+'</table></div></section>'+
+  '<section class="card"><h2>累積CF(税引後)の推移(30年)</h2>'+chart3(ser,years)+'<div class="lg"><span><i style="background:var(--pos)"></i>楽観</span><span><i style="background:var(--acc)"></i>標準</span><span><i style="background:var(--neg)"></i>悲観</span></div><div class="note">横軸: 年目、縦軸: 百万円。点線は保有期間の終わりです。</div></section>'+
+  '<div class="warn">3つのシナリオは、標準(入力タブの値)との差で作った仮定で、予測ではありません。差の値は入力タブの「シナリオ」で変更できます。変えるのは空室率・家賃下落率・変更後の金利・修繕費率・売却価格の変動率の5つだけで、購入条件や固定費、税金の前提は標準と同じです。金利の差は、金利変更月を設定している場合に、変更後の金利へ反映されます。実際には、複数の要因が同時に悪化・好転するとは限りません。楽観と悲観の起こりやすさ(確率)も考慮していません。</div>';
+}
+function chart(A,hy,T){
+ var W=720,H=260,pl=64,pr=12,pt=12,pb=26,n=A.length,c=A.map(function(a){return a.cum}),b=A.map(function(a){return a.balance}),d=T.map(function(r){return r.cumAfter});
+ var all=c.concat(b,d,[0]),mx=Math.max.apply(null,all),mn=Math.min.apply(null,all);if(mx===mn)mx=mn+1;
+ var X=function(i){return pl+(n===1?0:i*(W-pl-pr)/(n-1))},Y=function(v){return pt+(mx-v)*(H-pt-pb)/(mx-mn)};
+ var line=function(d,col){return'<polyline fill="none" stroke="'+col+'" stroke-width="2.5" stroke-linejoin="round" points="'+d.map(function(v,i){return X(i).toFixed(1)+','+Y(v).toFixed(1)}).join(' ')+'"/>'};
+ var g='';for(var i=0;i<=4;i++){var v=mn+(mx-mn)*i/4,y=Y(v);g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(pl-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--sub)">'+(Math.round(v/1e5)/10)+'百万</text>'}
+ for(var j=0;j<n;j++)if(n<=12||j%2===0)g+='<text x="'+X(j)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--sub)">'+(j+1)+'</text>';
+ $('chart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="累積CFと借入残高の年次推移">'+g+(hy<n?'<line x1="'+X(hy-1)+'" x2="'+X(hy-1)+'" y1="'+pt+'" y2="'+(H-pb)+'" stroke="var(--sub)" stroke-dasharray="4 4"/>':'')+line(b,'var(--neg)')+line(c,'var(--acc)')+line(d,'var(--pos)')+'</svg><div class="note">横軸: 年目、縦軸: 百万円。点線は保有期間の終わり。借入は返済期間を過ぎると0になります。</div>';
+}
+function show(i){$('v1').hidden=i!==1;$('v2').hidden=i!==2;$('v3').hidden=i!==3;$('v4').hidden=i!==4;[1,2,3,4].forEach(function(k){$('t'+k).setAttribute('aria-selected',i===k)});if(i>=2)build();else $('warn').hidden=true;window.scrollTo(0,0)}
+$('t1').onclick=function(){show(1)};$('t2').onclick=$('go').onclick=function(){show(2)};$('t3').onclick=function(){show(3)};$('t4').onclick=function(){show(4)};
+$('reset').onclick=function(){V=Object.assign({},D);Object.keys(FD).forEach(function(k){$('f_'+k).value=dispVal(k);showErr(k)});save()};
+</script>
+</body>
+</html>

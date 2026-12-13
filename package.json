@@ -1,0 +1,10 @@
+{
+  "name": "realestate-invest-sim",
+  "version": "0.1.0",
+  "description": "日本の個人投資家向け 不動産投資シミュレーション(単一物件・ブラウザ完結)",
+  "private": true,
+  "scripts": {
+    "test": "node test/engine.test.js && node test/sale.test.js && node test/scenario.test.js"
+  },
+  "engines": { "node": ">=18" }
+}
