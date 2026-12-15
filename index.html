@@ -56,8 +56,8 @@ svg{width:100%;height:auto;display:block}
 <div id="warn" class="warn" hidden></div>
 <div id="v1">
  <div id="form"></div>
- <div class="row"><button class="btn p" id="go">結果を見る</button><button class="btn" id="reset">サンプルに戻す</button></div>
- <div class="note">入力は自動でこのブラウザに保存されます。金額は3桁区切りで表示され、全角数字も使えます。範囲外の値は入力欄の下と結果画面に警告します。未入力の項目は0として計算します。</div>
+ <div class="row"><button class="btn p" id="go">結果を見る</button><button class="btn" id="share">共有リンクをコピー</button><button class="btn" id="reset">サンプルに戻す</button></div>
+ <div class="note">入力は自動でこのブラウザに保存され、URLにも反映されます。「共有リンクをコピー」で、入力条件入りのリンクを他の端末・他の人に渡せます。金額は3桁区切りで表示され、全角数字も使えます。範囲外の値は入力欄の下と結果画面に警告します。未入力の項目は0として計算します。</div>
 </div>
 <div id="v2" hidden>
  <section class="card"><h2>サマリー</h2><div class="kpi" id="kpi"></div></section>
@@ -234,6 +234,11 @@ var G=[
 var KEY='re-sim-v2',D={};G.forEach(function(g){g[1].forEach(function(f){D[f[0]]=f[2]})});
 var V=Object.assign({},D);
 try{var s=localStorage.getItem(KEY);if(s)Object.assign(V,JSON.parse(s))}catch(e){}
+// URL共有: ?d=<base64url(JSON)> があれば、その入力条件を優先して読み込む
+try{var q=new URLSearchParams(location.search).get('d');
+ if(q){var o=JSON.parse(atob(q.replace(/-/g,'+').replace(/_/g,'/')));
+  Object.keys(o).forEach(function(k){if(k in D&&(typeof o[k]==='number'||o[k]===''))V[k]=o[k]});
+  localStorage.setItem(KEY,JSON.stringify(V))}}catch(e){}
 var $=function(i){return document.getElementById(i)};
 var form=$('form');
 var INF=Infinity,FD={};
@@ -265,7 +270,11 @@ Object.keys(FD).forEach(function(k){
  inp.addEventListener('input',function(){V[k]=parseVal(inp.value);save();showErr(k)});
  inp.addEventListener('focus',function(){if(isYen(k)&&isNum(V[k]))inp.value=String(V[k])});
  inp.addEventListener('blur',function(){var v=parseVal(inp.value);if(isNum(v)){V[k]=v;inp.value=dispVal(k)}showErr(k)})});
-function save(){try{localStorage.setItem(KEY,JSON.stringify(V))}catch(e){}}
+function encState(){var o={};Object.keys(D).forEach(function(k){if(V[k]!==D[k])o[k]=V[k]});
+ return Object.keys(o).length?btoa(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):''}
+function shareUrl(){var e=encState();return location.origin+location.pathname+(e?'?d='+e:'')}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(V))}catch(e){}
+ try{history.replaceState(null,'',shareUrl())}catch(e){}}
 var num=function(k){var v=V[k];return(v===''||v==null||isNaN(v))?0:Number(v)};
 var fmt=function(n){return Math.floor(n+1e-9).toLocaleString('ja-JP')};
 var cl=function(n){return n<0?'neg':''};
@@ -384,6 +393,10 @@ function chart(A,hy,T){
 function show(i){$('v1').hidden=i!==1;$('v2').hidden=i!==2;$('v3').hidden=i!==3;$('v4').hidden=i!==4;[1,2,3,4].forEach(function(k){$('t'+k).setAttribute('aria-selected',i===k)});if(i>=2)build();else $('warn').hidden=true;window.scrollTo(0,0)}
 $('t1').onclick=function(){show(1)};$('t2').onclick=$('go').onclick=function(){show(2)};$('t3').onclick=function(){show(3)};$('t4').onclick=function(){show(4)};
 $('reset').onclick=function(){V=Object.assign({},D);Object.keys(FD).forEach(function(k){$('f_'+k).value=dispVal(k);showErr(k)});save()};
+$('share').onclick=function(){var u=shareUrl(),b=$('share');
+ function done(){b.textContent='コピーしました';setTimeout(function(){b.textContent='共有リンクをコピー'},2000)}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(done,function(){prompt('このリンクをコピーしてください',u)})}
+ else prompt('このリンクをコピーしてください',u)};
 </script>
 </body>
 </html>
